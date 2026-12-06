@@ -117,7 +117,6 @@ describe("POST /api/v1/sessions", () => {
 
       expect(responseBody).toEqual({
         id: responseBody.id,
-        token: responseBody.token,
         user_id: createdUser.id,
         expires_at: responseBody.expires_at,
         created_at: responseBody.created_at,
@@ -145,7 +144,7 @@ describe("POST /api/v1/sessions", () => {
 
       expect(parsedSetCookie.session_id).toEqual({
         name: "session_id",
-        value: responseBody.token,
+        value: expect.stringMatching(/^[a-f0-9]{96}$/),
         maxAge: session.EXPIRATION_IN_MILLISECONDS / 1000,
         path: "/",
         httpOnly: true,
