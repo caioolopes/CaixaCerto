@@ -60,3 +60,19 @@ async function patchHandler(
 
   return response.status(200).json(updatedAccount);
 }
+interface Transacao {
+  amount: number;
+  status: string;
+}
+
+export function soma(transacoes: Transacao[]): number {
+  let somaValoresReceber = 0;
+
+  for (const item of transacoes) {
+    if (item.status === "PENDENT") {
+      somaValoresReceber += item.amount;
+    }
+  }
+
+  return somaValoresReceber;
+}
