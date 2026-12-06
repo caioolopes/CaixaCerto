@@ -126,51 +126,48 @@ async function create(userInputValues) {
   }
 }
 
-async function update(username, userInputValues) {
-  const currentUser = await findOneByUsername(username);
+function profile({ id, username, email, created_at, updated_at }) {
+  return { id, username, email, created_at, updated_at };
+}
 
-  if ("username" in userInputValues) {
-    await validateUniqueUsername(userInputValues.username);
-  }
-
-  if ("email" in userInputValues) {
-    await validateUniqueEmail(userInputValues.email);
-  }
-
-  if ("password" in userInputValues) {
-    await hashPasswordInObject(userInputValues);
-  }
-
-  const userWithNewValues = { ...currentUser, ...userInputValues };
-
-  const updatedUser = await runUpdateQuery(userWithNewValues);
-  return updatedUser;
-
-  async function runUpdateQuery(userWithNewValues) {
-    const results = await database.query({
-      text: `
-        UPDATE
-          users
-        SET
-          username = $2,
-          email = $3,
-          password = $4,
-          updated_at = timezone('utc', now())
-        WHERE
-          id = $1
-        RETURNING
-          *
-      `,
-      values: [
-        userWithNewValues.id,
-        userWithNewValues.username,
-        userWithNewValues.email,
-        userWithNewValues.password,
-      ],
+async function update(userId: string, input: Record<string, unknown>) {
+  const fields = ["username", "email", "password"] as const;
+  if (
+    !input ||
+    typeof input !== "object" ||
+    !Object.keys(input).length ||
+    Object.keys(input).some((key) => !fields.some((field) => field === key))
+  ) {
+    throw new ValidationError({
+      cause: null,
+      message: "Campos de perfil inválidos.",
+      action: "Informe apenas nome de usuário, e-mail ou senha.",
     });
-
-    return results.rows[0];
   }
+
+  const assignments: string[] = [];
+  const values = [userId];
+  for (const field of fields) {
+    if (!Object.hasOwn(input, field)) continue;
+    const value = input[field];
+    if (typeof value !== "string" || !value.trim()) {
+      throw new ValidationError({
+        cause: null,
+        message: "Valor de perfil inválido.",
+        action: "Preencha os campos alterados.",
+      });
+    }
+    if (field === "username") await validateUniqueUsername(value);
+    if (field === "email") await validateUniqueEmail(value);
+    values.push(field === "password" ? await password.hash(value) : value);
+    assignments.push(`${field} = $${values.length}`);
+  }
+  const result = await database.query({
+    text: `UPDATE users SET ${assignments.join(", ")}, updated_at = timezone('utc', now())
+           WHERE id = $1 RETURNING id, username, email, created_at, updated_at`,
+    values,
+  });
+  return result.rows[0];
 }
 
 async function validateUniqueUsername(username) {
@@ -223,6 +220,7 @@ async function hashPasswordInObject(userInputValues) {
 }
 
 const user = {
+  profile,
   create,
   findOneById,
   findOneByUsername,

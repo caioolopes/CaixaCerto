@@ -11,8 +11,8 @@ beforeAll(async () => {
 });
 
 describe("PATCH /api/v1/users/[username]", () => {
-  describe("Anonymous user", () => {
-    test("With nonexistent 'username'", async () => {
+  describe("Profile access", () => {
+    test("Requires an active session", async () => {
       const response = await fetch(
         "http://localhost:3000/api/v1/users/UsuarioInexistente",
         {
@@ -20,16 +20,7 @@ describe("PATCH /api/v1/users/[username]", () => {
         },
       );
 
-      expect(response.status).toBe(404);
-
-      const responseBody = await response.json();
-
-      expect(responseBody).toEqual({
-        name: "NotFoundError",
-        message: "O username informado não foi encontrado no sistema.",
-        action: "Verifique se o username está digitado corretamente.",
-        status_code: 404,
-      });
+      expect(response.status).toBe(401);
     });
 
     test("With duplicated 'username'", async () => {
@@ -37,7 +28,7 @@ describe("PATCH /api/v1/users/[username]", () => {
         username: "user1",
       });
 
-      await orchestrator.createUser({
+      const owner = await orchestrator.createUser({
         username: "user2",
       });
 
@@ -45,6 +36,7 @@ describe("PATCH /api/v1/users/[username]", () => {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
+          Cookie: `session_id=${(await orchestrator.createSession(owner.id)).token}`,
         },
         body: JSON.stringify({
           username: "user1",
@@ -78,6 +70,7 @@ describe("PATCH /api/v1/users/[username]", () => {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
+            Cookie: `session_id=${(await orchestrator.createSession(createdUser2.id)).token}`,
           },
           body: JSON.stringify({
             email: "email1@curso.dev",
@@ -106,6 +99,7 @@ describe("PATCH /api/v1/users/[username]", () => {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
+            Cookie: `session_id=${(await orchestrator.createSession(createdUser.id)).token}`,
           },
           body: JSON.stringify({
             username: "uniqueUser2",
@@ -121,7 +115,6 @@ describe("PATCH /api/v1/users/[username]", () => {
         id: responseBody.id,
         username: "uniqueUser2",
         email: createdUser.email,
-        password: responseBody.password,
         created_at: responseBody.created_at,
         updated_at: responseBody.updated_at,
       });
@@ -143,6 +136,7 @@ describe("PATCH /api/v1/users/[username]", () => {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
+            Cookie: `session_id=${(await orchestrator.createSession(createdUser.id)).token}`,
           },
           body: JSON.stringify({
             email: "uniqueEmail2@curso.dev",
@@ -158,7 +152,6 @@ describe("PATCH /api/v1/users/[username]", () => {
         id: responseBody.id,
         username: createdUser.username,
         email: "uniqueEmail2@curso.dev",
-        password: responseBody.password,
         created_at: responseBody.created_at,
         updated_at: responseBody.updated_at,
       });
@@ -181,6 +174,7 @@ describe("PATCH /api/v1/users/[username]", () => {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
+            Cookie: `session_id=${(await orchestrator.createSession(createdUser.id)).token}`,
           },
           body: JSON.stringify({
             password: "newPassword2",
@@ -196,7 +190,6 @@ describe("PATCH /api/v1/users/[username]", () => {
         id: responseBody.id,
         username: createdUser.username,
         email: createdUser.email,
-        password: responseBody.password,
         created_at: responseBody.created_at,
         updated_at: responseBody.updated_at,
       });
