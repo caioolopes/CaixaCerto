@@ -4,6 +4,11 @@ import { prisma } from "../../../../lib/prisma";
 import controller from "../../../../infra/controller";
 import session from "../../../../models/session";
 import { NotFoundError, ValidationError } from "../../../../infra/errors";
+import {
+  accountFieldsSchema,
+  accountIdSchema,
+  accountPatchSchema,
+} from "../../../../lib/validations/account";
 
 const router = createRouter<NextApiRequest, NextApiResponse>();
 
@@ -22,18 +27,25 @@ async function postHandler(request: NextApiRequest, response: NextApiResponse) {
 
   const { name, amount, dueDate, status } = request.body;
 
-  if (!name || amount === undefined || amount === null) {
-    return response.status(400).json({
-      message: "Os campos 'name' e 'amount' são obrigatórios.",
+  const validation = accountFieldsSchema.safeParse({
+    name,
+    amount,
+    dueDate,
+    status,
+  });
+
+  if (!validation.success) {
+    throw new ValidationError({
+      cause: validation.error,
+      message: "Dados inválidos para criar a conta a pagar.",
+      action: "Verifique os campos informados e tente novamente.",
     });
   }
 
   const result = await createAccountPayable({
     userId: sessionObject.user_id,
-    name,
-    amount: Number(amount),
-    dueDate,
-    status,
+    ...validation.data,
+    amount: validation.data.amount!,
   });
 
   return response.status(200).json({
@@ -78,8 +90,18 @@ async function patchHandler(
     });
   }
 
+  const idValidation = accountIdSchema.safeParse(id);
+
+  if (!idValidation.success) {
+    throw new ValidationError({
+      cause: idValidation.error,
+      message: "O id da conta a pagar é inválido.",
+      action: "Informe um UUID válido para a conta.",
+    });
+  }
+
   const existingAccount = await prisma.contaPagar.findFirst({
-    where: { id, userId: sessionObject.user_id },
+    where: { id: idValidation.data, userId: sessionObject.user_id },
   });
 
   if (!existingAccount) {
@@ -90,12 +112,22 @@ async function patchHandler(
     });
   }
 
-  const { name, amount, dueDate, status } = request.body;
+  const validation = accountPatchSchema.safeParse(request.body);
+
+  if (!validation.success) {
+    throw new ValidationError({
+      cause: validation.error,
+      message: "Dados inválidos para atualizar a conta a pagar.",
+      action: "Verifique os campos informados e tente novamente.",
+    });
+  }
+
+  const { name, amount, dueDate, status } = validation.data;
   const result = await prisma.contaPagar.update({
-    where: { id },
+    where: { id: idValidation.data },
     data: {
       ...(name !== undefined ? { name } : {}),
-      ...(amount !== undefined ? { amount: Number(amount) } : {}),
+      ...(amount !== undefined ? { amount } : {}),
       ...(dueDate !== undefined
         ? { dueDate: dueDate ? new Date(dueDate) : null }
         : {}),

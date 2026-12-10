@@ -3,6 +3,11 @@ import { createRouter } from "next-connect";
 import { prisma } from "../../../../../lib/prisma";
 import controller from "../../../../../infra/controller";
 import session from "../../../../../models/session";
+import { NotFoundError, ValidationError } from "../../../../../infra/errors";
+import {
+  accountIdSchema,
+  accountPatchSchema,
+} from "../../../../../lib/validations/account";
 
 const router = createRouter<NextApiRequest, NextApiResponse>();
 
@@ -23,20 +28,40 @@ async function patchHandler(
   // 2. Pega o ID que veio na URL
   const accountId = String(request.query.id);
 
+  const idValidation = accountIdSchema.safeParse(accountId);
+
+  if (!idValidation.success) {
+    throw new ValidationError({
+      cause: idValidation.error,
+      message: "O id da conta a receber é inválido.",
+      action: "Informe um UUID válido para a conta.",
+    });
+  }
+
   // 3. Pega os campos enviados no corpo (body) da requisição
-  const { name, amount, dueDate, status } = request.body;
+  const validation = accountPatchSchema.safeParse(request.body);
+
+  if (!validation.success) {
+    throw new ValidationError({
+      cause: validation.error,
+      message: "Dados inválidos para atualizar a conta a receber.",
+      action: "Verifique os campos informados e tente novamente.",
+    });
+  }
 
   // 4. Busca a conta garantindo que ela existe E pertence ao usuário logado
   const existingAccount = await prisma.contaReceber.findFirst({
     where: {
-      id: accountId, // Se o id no seu schema.prisma for Int, troque por Number(accountId)
+      id: idValidation.data,
       userId: sessionObject.user_id,
     },
   });
 
   if (!existingAccount) {
-    return response.status(404).json({
+    throw new NotFoundError({
+      cause: null,
       message: "Conta a receber não encontrada.",
+      action: "Verifique o id informado e tente novamente.",
     });
   }
 
@@ -46,15 +71,22 @@ async function patchHandler(
       id: existingAccount.id,
     },
     data: {
-      name: name !== undefined ? name : existingAccount.name,
-      amount: amount !== undefined ? Number(amount) : existingAccount.amount,
-      dueDate:
-        dueDate !== undefined
-          ? dueDate
-            ? new Date(dueDate)
-            : null
-          : existingAccount.dueDate,
-      status: status !== undefined ? status : existingAccount.status,
+      ...(validation.data.name !== undefined
+        ? { name: validation.data.name }
+        : {}),
+      ...(validation.data.amount !== undefined
+        ? { amount: validation.data.amount }
+        : {}),
+      ...(validation.data.dueDate !== undefined
+        ? {
+            dueDate: validation.data.dueDate
+              ? new Date(validation.data.dueDate)
+              : null,
+          }
+        : {}),
+      ...(validation.data.status !== undefined
+        ? { status: validation.data.status }
+        : {}),
     },
   });
 
